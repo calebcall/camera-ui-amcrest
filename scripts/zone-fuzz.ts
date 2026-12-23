@@ -144,12 +144,8 @@ for (let t = 0; t < 120000; t++) {
     falseNeg++;
     if (falseNeg <= 3) console.log('FALSE NEGATIVE', JSON.stringify({ box, poly }));
   }
-  // Contained implies overlapping, but only for a box with area. Overlap reads
-  // corners through the half-open `pointInPolygon`, so a zero-area box lying
-  // exactly along a zone's right or bottom edge is contained without registering
-  // as an overlap. That gap predates this harness and lives in
-  // `boxIntersectsPolygon`, which is deliberately unchanged.
-  if (head && w > 0 && h > 0 && !boxIntersectsPolygon(box, poly)) {
+  // Contained implies overlapping, zero-area boxes included.
+  if (head && !boxIntersectsPolygon(box, poly)) {
     console.log('CONTAINED BUT NOT INTERSECTING', JSON.stringify({ box, poly }));
     inconsistent++;
   }
