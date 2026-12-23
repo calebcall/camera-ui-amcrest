@@ -124,6 +124,29 @@ test('boxIntersectsPolygon: a reversed box still swallows the polygon', () => {
   );
 });
 
+test("boxIntersectsPolygon: a zero-area box on any of the zone's edges overlaps it", () => {
+  // Every corner sits exactly on the outline, so the half-open rule alone would
+  // answer differently for the right and bottom edges than for the left and top.
+  const EDGES = {
+    top: { x: 0.3, y: 0, width: 0.4, height: 0 },
+    left: { x: 0, y: 0.3, width: 0, height: 0.4 },
+    bottom: { x: 0.3, y: 1, width: 0.4, height: 0 },
+    right: { x: 1, y: 0.3, width: 0, height: 0.4 },
+    point: { x: 1, y: 0.5, width: 0, height: 0 },
+  };
+  for (const [name, box] of Object.entries(EDGES)) {
+    assert.equal(boxInsidePolygon(box, FULL_FRAME), true, `${name} contained`);
+    assert.equal(boxIntersectsPolygon(box, FULL_FRAME), true, name);
+  }
+});
+
+test('boxIntersectsPolygon: a zero-area box just past an edge does not overlap', () => {
+  assert.equal(
+    boxIntersectsPolygon({ x: 0.3, y: 0.81, width: 0.4, height: 0 }, SQUARE),
+    false,
+  );
+});
+
 test('boxInsidePolygon: a reversed box is still contained', () => {
   assert.equal(
     boxInsidePolygon({ x: 0.5, y: 0.5, width: -0.2, height: -0.2 }, SQUARE),

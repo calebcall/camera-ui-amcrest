@@ -29,8 +29,7 @@ const BOUNDARY_EPSILON = 1e-12;
  * Points exactly on a boundary are resolved by a half-open convention — the
  * left and top edges read as inside, the right and bottom edges as outside
  * (y grows downward in image space, so the smaller y is the top). All that
- * buys is a total, deterministic answer for a bare point; it decides nothing
- * about boxes, whose other corners settle the boundary case on their own.
+ * buys is a total, deterministic answer for a bare point.
  * The box tests below handle the boundary explicitly rather than relying on it.
  */
 export function pointInPolygon(point: Vec2, polygon: Vec2[]): boolean {
@@ -153,7 +152,7 @@ function segmentEntersBox(a: Vec2, b: Vec2, box: BoundingBox): boolean {
 /**
  * True if the point lies on the polygon's outline, within `BOUNDARY_EPSILON`.
  *
- * Containment needs this because `pointInPolygon`'s half-open rule calls two of
+ * The box tests need this because `pointInPolygon`'s half-open rule calls two of
  * the four sides "outside", and the frame edge is exactly where that bites: an
  * object clipped at the edge of frame normalizes to exactly 1.0, and so does a
  * zone drawn to that edge. Without an inclusive test, a full-frame privacy mask
@@ -264,6 +263,9 @@ function ringsCross(ringA: Vec2[], ringB: Vec2[]): boolean {
  * polygon, a polygon vertex inside the box (which covers a box that swallows
  * the polygon whole), or edges that cross with neither shape containing any of
  * the other's vertices (two crossed rectangles).
+ *
+ * Corners on the outline count as inside, on all four sides: a zero-area box
+ * lying along the right or bottom edge has nothing else to be found by.
  */
 export function boxIntersectsPolygon(
   box: BoundingBox,
@@ -271,7 +273,12 @@ export function boxIntersectsPolygon(
 ): boolean {
   if (polygon.length < 3) return false;
   const boxRing = corners(box);
-  if (boxRing.some((c) => pointInPolygon(c, polygon))) return true;
+  if (
+    boxRing.some(
+      (c) => pointInPolygon(c, polygon) || pointOnPolygonBoundary(c, polygon),
+    )
+  )
+    return true;
   if (polygon.some((p) => pointInBox(p, box))) return true;
   return ringsCross(boxRing, polygon);
 }
