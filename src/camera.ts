@@ -196,10 +196,19 @@ export class AmcrestCamera {
       httpPort: v.httpPort,
     });
 
+    // destroy() can arrive during any of these awaits. Carrying on past it would
+    // leak what is set up next, or take over from a replacement controller.
     this.capabilities = await this.detectCapabilities();
+    if (this.stopped) return;
     await this.setupStreaming();
+    if (this.stopped) {
+      // It started listening too late for destroy() to see it.
+      void this.rtspServer?.shutdown().catch(() => {});
+      return;
+    }
     await this.cameraDevice.implement(new Implementations(this));
     await this.setupSensors();
+    if (this.stopped) return;
     this.zones = compileZones(this.cameraDevice.zones);
     this.zonesSub = this.cameraDevice
       .onPropertyChange('zones')
@@ -538,6 +547,7 @@ export class AmcrestCamera {
   private async addSensor<T extends { name: string }>(
     sensor: T,
   ): Promise<T | undefined> {
+    if (this.stopped) return undefined;
     try {
       await this.cameraDevice.addSensor(
         sensor as unknown as Parameters<CameraDevice['addSensor']>[0],

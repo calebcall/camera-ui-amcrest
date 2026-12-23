@@ -350,6 +350,9 @@ export default class AmcrestPlugin
     camera: CameraDevice,
     initialSettings?: AmcrestInitialSettings,
   ): Promise<void> {
+    // A camera added again without a release in between would otherwise leave its
+    // first controller running with nothing left to stop it.
+    this.cameras.get(camera.id)?.destroy();
     const controller = new AmcrestCamera(camera);
     this.cameras.set(camera.id, controller);
     await controller.initialize(initialSettings);
