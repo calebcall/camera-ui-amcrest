@@ -237,6 +237,55 @@ test('dispatchEvent: a boxless activation is warned about once, and only with zo
   );
 });
 
+function crossing(code: string, action: string, type?: string): string {
+  const data = type ? `;data={"Object":{"ObjectType":"${type}"}}` : '';
+  return `Code=${code};action=${action};index=0${data}`;
+}
+
+/** The deactivations the sensor was sent, by category. */
+function cleared(calls: SensorCall[]): string[] {
+  return calls.filter((c) => c.active === false).map((c) => c.category);
+}
+
+test('dispatchEvent: a crossing Stop without a type clears what that code switched on', () => {
+  const h = harness([]);
+
+  h.dispatch(crossing('CrossLineDetection', 'Start', 'Human'));
+  h.dispatch(crossing('CrossLineDetection', 'Start', 'Vehicle'));
+  h.dispatch(crossing('CrossLineDetection', 'Stop'));
+
+  assert.deepEqual(cleared(h.calls), ['person', 'vehicle']);
+});
+
+test('dispatchEvent: a crossing Stop without a type leaves other codes alone', () => {
+  const h = harness([]);
+
+  // Never switched on by the crossing.
+  h.dispatch(human('Start', INSIDE_RECT));
+  h.dispatch(crossing('CrossLineDetection', 'Stop'));
+  assert.deepEqual(cleared(h.calls), []);
+
+  // Switched on by the crossing too, but still held by SmartMotionHuman.
+  h.dispatch(crossing('CrossLineDetection', 'Start', 'Human'));
+  h.dispatch(crossing('CrossLineDetection', 'Stop'));
+  assert.deepEqual(cleared(h.calls), []);
+
+  h.dispatch(human('Stop', INSIDE_RECT));
+  assert.deepEqual(cleared(h.calls), ['person']);
+});
+
+test('dispatchEvent: two crossing codes holding a category clear it on the last Stop', () => {
+  const h = harness([]);
+
+  h.dispatch(crossing('CrossLineDetection', 'Start', 'Human'));
+  h.dispatch(crossing('CrossRegionDetection', 'Start', 'Human'));
+  h.dispatch(crossing('CrossLineDetection', 'Stop'));
+  assert.deepEqual(cleared(h.calls), []);
+
+  h.dispatch(crossing('CrossRegionDetection', 'Stop'));
+  assert.deepEqual(cleared(h.calls), ['person']);
+});
+
 /** Two objects in one event: one inside the zone, one outside it. */
 const MIXED_HUMANS =
   'Code=SmartMotionHuman;action=Start;index=0;data={"object":' +

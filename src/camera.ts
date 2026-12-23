@@ -79,6 +79,11 @@ const EVENT_RECONNECT_MAX_MS = 30000;
 /** How long to leave talkback alone after the camera refused a session. */
 const TALKBACK_COOLDOWN_MS = 30000;
 
+type ObjectCategory = Extract<
+  AmcrestClassification,
+  { kind: 'object' }
+>['category'];
+
 class Implementations implements StreamingInterface, SnapshotInterface {
   constructor(private readonly cam: AmcrestCamera) {}
   async streamUrl(sourceId: string): Promise<string> {
@@ -131,6 +136,13 @@ export class AmcrestCamera {
    * available if the logged data ever shows the mispairing matters.
    */
   private readonly rejectedStarts = new Map<DetectionLabel, string>();
+
+  /**
+   * Object categories each event code has started and not yet stopped. The
+   * sensor only knows categories, and a crossing Stop that names no type has to
+   * be matched to what that same code switched on; see stopUntyped.
+   */
+  private readonly startedByCode = new Map<string, Set<ObjectCategory>>();
 
   /**
    * The last snapshot failure already reported at error level; see
@@ -625,10 +637,14 @@ export class AmcrestCamera {
         if (c.momentary) {
           this.object?.pulse(c.category, detections);
         } else {
+          this.trackStarted(ev.code, c.category, c.active);
           this.object?.report(c.category, c.active, detections);
         }
         break;
       }
+      case 'object-stop':
+        this.stopUntyped(ev.code);
+        break;
       case 'doorbell':
         this.doorbell?.trigger();
         break;
@@ -638,6 +654,32 @@ export class AmcrestCamera {
       case 'problem':
         this.reportState(this.problem, c, 'Problem');
         break;
+    }
+  }
+
+  private trackStarted(
+    code: string,
+    category: ObjectCategory,
+    active: boolean,
+  ): void {
+    const started = this.startedByCode.get(code) ?? new Set();
+    if (active) started.add(category);
+    else started.delete(category);
+    this.startedByCode.set(code, started);
+  }
+
+  /**
+   * Ends every category this code started, except those another code still
+   * holds active.
+   */
+  private stopUntyped(code: string): void {
+    const started = this.startedByCode.get(code) ?? [];
+    this.startedByCode.delete(code);
+    const others = [...this.startedByCode.values()];
+    for (const category of started) {
+      if (others.some((held) => held.has(category))) continue;
+      this.reviewZones(code, { kind: 'object', category, active: false });
+      this.object?.report(category, false);
     }
   }
 

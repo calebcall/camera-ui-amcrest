@@ -64,6 +64,27 @@ test('classifies cross-region by ObjectType', () => {
   });
 });
 
+test('a crossing Stop that names no object type is kept, not dropped', () => {
+  for (const code of ['CrossLineDetection', 'CrossRegionDetection']) {
+    assert.deepEqual(classifyAmcrestEvent({ code, action: 'Stop' }), {
+      kind: 'object-stop',
+    });
+  }
+});
+
+test('a crossing Start without a type, or a Stop for another type, is still ignored', () => {
+  const code = 'CrossLineDetection';
+  assert.equal(classifyAmcrestEvent({ code, action: 'Start' }), undefined);
+  assert.equal(
+    classifyAmcrestEvent({
+      code,
+      action: 'Stop',
+      data: { Object: { ObjectType: 'Animal' } },
+    }),
+    undefined,
+  );
+});
+
 test('converts the Dahua 0-8191 bounding box to a normalized box', () => {
   const ev = {
     code: 'CrossRegionDetection',

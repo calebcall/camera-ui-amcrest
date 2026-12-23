@@ -28,6 +28,8 @@ export type AmcrestClassification =
     // matching `Stop`. Consumers must clear these on a timer of their own.
     momentary?: boolean;
   }
+  // A line/region crossing ended, but the payload does not say for which type.
+  | { kind: 'object-stop' }
   | { kind: 'doorbell' }
   | {
     kind: 'tamper' | 'problem';
@@ -202,7 +204,11 @@ export function classifyAmcrestEvent(
       return objectResult('person', ev);
     case 'CrossLineDetection':
     case 'CrossRegionDetection': {
-      const category = objectTypeToCategory(eventData(ev)?.Object?.ObjectType);
+      const objectType = eventData(ev)?.Object?.ObjectType;
+      // Some firmware omits the payload on the Stop. Dropping it would leave the
+      // category its Start switched on active.
+      if (!objectType && ev.action === 'Stop') return { kind: 'object-stop' };
+      const category = objectTypeToCategory(objectType);
       if (!category) return undefined;
       return objectResult(category, ev);
     }
