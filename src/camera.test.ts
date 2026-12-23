@@ -929,3 +929,80 @@ test('setupSensors: a host that refuses everything still lets the camera come up
   assert.deepEqual(h.registered, []);
   assert.equal(h.warnings.length, 5);
 });
+
+/**
+ * An AmcrestCamera run through initialize() with the two steps that reach the
+ * network stubbed out. `destroyDuring` names the step that is in flight when
+ * the controller is destroyed; `calls` records what happens after that.
+ */
+async function destroyedWhileStarting(
+  destroyDuring: 'detect' | 'streaming' | 'implement' | 'sensors',
+): Promise<string[]> {
+  const calls: string[] = [];
+  const noop = (): void => {};
+  const at = (step: string): void => {
+    calls.push(step);
+    if (step === destroyDuring) {
+      camera.destroy();
+      calls.length = 0;
+    }
+  };
+  const device = {
+    name: 'Front Door',
+    logger: {
+      log: noop,
+      warn: noop,
+      error: noop,
+      attention: noop,
+      debug: noop,
+    },
+    createStorage: () => ({
+      values: { ip: '192.0.2.1', username: 'u', password: 'p' },
+      save: async () => {},
+    }),
+    implement: async () => at('implement'),
+    addSensor: async () => at('sensors'),
+    onPropertyChange: () => ({
+      subscribe: () => {
+        calls.push('subscribe');
+        return { dispose: noop };
+      },
+    }),
+    connect: () => calls.push('connect'),
+  };
+
+  const camera = new AmcrestCamera(device as unknown as CameraDevice);
+  const internals = camera as unknown as {
+    detectCapabilities(): Promise<object>;
+    setupStreaming(): Promise<void>;
+    rtspServer: { shutdown(): Promise<void> };
+  };
+  internals.detectCapabilities = async () => {
+    at('detect');
+    return {};
+  };
+  internals.setupStreaming = async () => {
+    at('streaming');
+    // As in the real one: the server is only assigned once it is listening.
+    internals.rtspServer = {
+      shutdown: async () => {
+        calls.push('shutdown');
+      },
+    };
+  };
+
+  await camera.initialize();
+  return calls;
+}
+
+test('initialize: a controller destroyed while starting goes no further', async () => {
+  // Its replacement registers with the same camera, so anything it still set up
+  // would leak or take over from the one that is meant to be running.
+  assert.deepEqual(await destroyedWhileStarting('detect'), []);
+  assert.deepEqual(await destroyedWhileStarting('implement'), []);
+  assert.deepEqual(await destroyedWhileStarting('sensors'), []);
+});
+
+test('initialize: a relay that comes up after destroy is shut down', async () => {
+  assert.deepEqual(await destroyedWhileStarting('streaming'), ['shutdown']);
+});
